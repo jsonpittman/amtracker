@@ -49,6 +49,42 @@
             });
         }
         
+        function formatTimeAgo(lastUpdate) {
+            if (!lastUpdate) return '';
+            
+            const now = new Date();
+            const updateDate = new Date(lastUpdate);
+            const diffMs = now - updateDate;
+            const diffMins = Math.floor(diffMs / 60000);
+            const diffHours = Math.floor(diffMs / 3600000);
+            const diffDays = Math.floor(diffMs / 86400000);
+            
+            let timeAgo = '';
+            if (diffDays > 0) {
+                timeAgo = `${diffDays} Day${diffDays > 1 ? 's' : ''} Ago`;
+            } else if (diffHours > 0) {
+                timeAgo = `${diffHours} Hour${diffHours > 1 ? 's' : ''} Ago`;
+            } else if (diffMins > 0) {
+                timeAgo = `${diffMins} Minute${diffMins > 1 ? 's' : ''} Ago`;
+            } else {
+                timeAgo = 'Just Now';
+            }
+            
+            return timeAgo;
+        }
+        
+        function formatTime(dateString) {
+            if (!dateString) return 'N/A';
+            
+            const date = new Date(dateString);
+            let hours = date.getHours();
+            const minutes = date.getMinutes().toString().padStart(2, '0');
+            const ampm = hours >= 12 ? 'PM' : 'AM';
+            hours = hours % 12;
+            hours = hours ? hours : 12; // the hour '0' should be '12'
+            return `${hours}:${minutes} ${ampm}`;
+        }
+        
         function createMarker(train, map) {
             if (!train || train.latitude == null || train.longitude == null) {
                 return null;
@@ -62,11 +98,17 @@
             const destination = train.destinationStationCode || '';
             const postComment = train.postComment || '';
             
+            // Format position date/time and time ago
+            const positionTime = train.lastUpdate ? formatTime(train.lastUpdate) : 'N/A';
+            const timeAgo = train.lastUpdate ? formatTimeAgo(train.lastUpdate) : '';
+            const positionDateTime = train.lastUpdate ? `${positionTime} (${timeAgo})` : 'N/A';
+            
             // Create the main marker for the train's current position
             const popupContent = `Train #${train.trainNum || 'N/A'}<br>` +
                                  `Route: ${routeName}<br>` +
                                  `Destination: ${destination}<br>` +
-                                 `Speed: ${speedDisplay}` +
+                                 `Speed: ${speedDisplay}<br>` +
+                                 `Position: ${positionDateTime}` +
                                  (postComment ? `<br><br>Comment: ${postComment}` : '');
             
             const icon = createTrainIcon(speed);
