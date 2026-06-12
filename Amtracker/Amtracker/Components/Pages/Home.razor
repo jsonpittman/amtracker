@@ -1,0 +1,130 @@
+@page "/"
+@rendermode InteractiveServer
+@namespace Amtracker.Components.Pages
+@using Microsoft.JSInterop
+@using Microsoft.AspNetCore.Components
+@inject IJSRuntime JSRuntime
+
+<PageTitle>Home</PageTitle>
+
+<div style="display: flex; margin: 20px;">
+    <div id="map" style="height: 500px; width: 70%;"></div>
+    <div style="width: 30%; padding-left: 20px; overflow-y: auto; max-height: 500px;">
+        <h4>Filter by Route</h4>
+        <select @onchange="OnRouteSelected" value="@SelectedRoute" style="width: 100%; padding: 8px; margin-bottom: 10px;">
+            <option value="">-- All Routes --</option>
+            @foreach (var route in AllRoutes)
+            {
+                <option value="@route">@route</option>
+            }
+        </select>
+        
+        @if (!string.IsNullOrEmpty(SelectedRoute))
+        {
+            <div style="margin-top: 15px;">
+                <h5>Destinations:</h5>
+                @{
+                    var destinations = TrainInfos
+                        .Where(t => t.RouteName == SelectedRoute && !string.IsNullOrEmpty(t.DestinationStationCode))
+                        .Select(t => t.DestinationStationCode!)
+                        .Distinct()
+                        .OrderBy(d => d)
+                        .ToList();
+                    
+                    if (destinations.Count > 1)
+                    {
+                        <div style="display: flex; flex-wrap: wrap; gap: 5px; margin-top: 5px;">
+                            @{
+                                var colors = new[] { "#e81123", "#008272", "#00bcf2", "#f28500", "#7fba00", "#68217a", "#ff6b6b", "#4ecdc4" };
+                                var index = 0;
+                            }
+                            @foreach (var dest in destinations)
+                            {
+                                var color = colors[index % colors.Length];
+                                var selectedColor = LightenColor(color, -30); // Darker for selected
+                                <button @onclick="() => ToggleDestination(dest)" 
+                                        style="padding: 5px 10px; border: 1px solid @color; background: @(SelectedDestination == dest ? selectedColor : color); color: white; cursor: pointer; border-radius: 3px;"
+                                        @onclick:preventDefault>
+                                    @dest
+                                </button>
+                                index++;
+                            }
+                        </div>
+                    }
+                }
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    private List<AmtrackAPI.Models.TrainInfo> TrainInfos = new List<AmtrackAPI.Models.TrainInfo>();
+    private List<string> AllRoutes = new List<string>();
+    private string SelectedRoute = "";
+    private string SelectedDestination = "";
+
+    private static string LightenColor(string hexColor, int percent)
+    {
+        // Simple color darkening by adjusting RGB values
+        if (string.IsNullOrEmpty(hexColor) || !hexColor.StartsWith("#") || hexColor.Length != 7)
+            return "#666666";
+        
+        int r = Convert.ToInt32(hexColor.Substring(1, 2), 16);
+        int g = Convert.ToInt32(hexColor.Substring(3, 2), 16);
+        int b = Convert.ToInt32(hexColor.Substring(5, 2), 16);
+        
+        // Darken by reducing each component
+        int adjust = percent > 0 ? percent : -percent;
+        r = Math.Max(0, Math.Min(255, r + (percent > 0 ? adjust : -adjust)));
+        g = Math.Max(0, Math.Min(255, g + (percent > 0 ? adjust : -adjust)));
+        b = Math.Max(0, Math.Min(255, b + (percent > 0 ? adjust : -adjust)));
+        
+        return $"#{r:X2}{g:X2}{b:X2}";
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            TrainInfos = await AmtrackLoader.GetLocations();
+            
+            // Get unique route names
+            AllRoutes = TrainInfos
+                .Where(t => !string.IsNullOrEmpty(t.RouteName))
+                .Select(t => t.RouteName!)
+                .Distinct()
+                .OrderBy(r => r)
+                .ToList();
+            
+            await JSRuntime.InvokeVoidAsync("initMap", TrainInfos);
+            StateHasChanged();
+        }
+    }
+
+    private async Task FilterByRoute()
+    {
+        SelectedDestination = "";
+        await JSRuntime.InvokeVoidAsync("filterByRouteAndDestination", SelectedRoute, SelectedDestination);
+    }
+
+    private async Task ToggleDestination(string destination)
+    {
+        // If clicking the already selected destination, deselect it
+        if (SelectedDestination == destination)
+        {
+            SelectedDestination = "";
+        }
+        else
+        {
+            SelectedDestination = destination;
+        }
+        await JSRuntime.InvokeVoidAsync("filterByRouteAndDestination", SelectedRoute, SelectedDestination);
+    }
+
+    private async Task OnRouteSelected(ChangeEventArgs e)
+    {
+        SelectedRoute = e.Value?.ToString() ?? string.Empty;
+        SelectedDestination = "";
+        await FilterByRoute();
+    }
+}

@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <base href="/" />
+    @* <link rel="stylesheet" href="@Assets["lib/bootstrap/dist/css/bootstrap.min.css"]" /> *@
+    @* <link rel="stylesheet" href="@Assets["app.css"]" /> *@
+    @* <link rel="stylesheet" href="@Assets["Amtracker.styles.css"]" /> *@
+    <link href="https://fonts.googleapis.com/css?family=Roboto:300,400,500,700&display=swap" rel="stylesheet" />
+    <link href="@Assets["_content/MudBlazor/MudBlazor.min.css"]" rel="stylesheet" />
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+
+    <ImportMap />
+    <link rel="icon" type="image/png" href="favicon.png" />
+    <HeadOutlet />
+</head>
+
+<body>
+    <Routes />
+    <script src="_framework/blazor.web.js"></script>
+    <script src="@Assets["_content/MudBlazor/MudBlazor.min.js"]"></script>
+    
+    <!-- Leaflet JS -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    
+    <!-- Map initialization -->
+    <script>
+        let map;
+        let allMarkers = [];
+        let allTrainInfos = [];
+        
+        function createTrainIcon(speed) {
+            // Calculate color based on speed (0=red, 65=green)
+            let hue = 0; // red
+            if (speed > 65) {
+                hue = 120; // green
+            } else {
+                // Linear interpolation from red (0) to green (120) based on speed
+                hue = (speed / 65) * 120;
+            }
+            
+            return L.divIcon({
+                className: 'train-icon',
+                html: `<div style="width: 16px; height: 16px; border-radius: 50%; background-color: hsl(${hue}, 100%, 50%); border: 2px solid white; box-shadow: 0 0 4px rgba(0,0,0,0.5);"></div>`,
+                iconSize: [16, 16],
+                iconAnchor: [8, 8]
+            });
+        }
+        
+        function createMarker(train, map) {
+            if (!train || train.latitude == null || train.longitude == null) {
+                return null;
+            }
+            
+            const lat = parseFloat(train.latitude);
+            const lng = parseFloat(train.longitude);
+            const speed = train.speed != null ? parseFloat(train.speed) : 0;
+            const speedDisplay = speed > 0 ? speed.toFixed(1) + ' mph' : 'N/A';
+            const routeName = train.routeName || 'N/A';
+            const destination = train.destinationStationCode || '';
+            const postComment = train.postComment || '';
+            
+            // Create the main marker for the train's current position
+            const popupContent = `Train #${train.trainNum || 'N/A'}<br>` +
+                                 `Route: ${routeName}<br>` +
+                                 `Destination: ${destination}<br>` +
+                                 `Speed: ${speedDisplay}` +
+                                 (postComment ? `<br><br>Comment: ${postComment}` : '');
+            
+            const icon = createTrainIcon(speed);
+            const marker = L.marker([lat, lng], { icon: icon })
+                .addTo(map)
+                .bindPopup(popupContent);
+            
+            // Store data on the marker for filtering
+            marker.options.routeName = routeName;
+            marker.options.destination = destination;
+            
+            // Create additional markers for each station/location update
+            // This shows all the location updates for the train
+            if (train.positionHistory && train.positionHistory.length > 0) {
+                train.positionHistory.forEach((station, index) => {
+                    // Create a circular pattern around the train's position
+                    const angle = (index / train.positionHistory.length) * Math.PI * 2;
+                    const radius = 0.01; // about 1km at typical zoom levels
+                    const offsetLat = lat + (Math.cos(angle) * radius);
+                    const offsetLng = lng + (Math.sin(angle) * radius);
+                    const stationIcon = createStationIcon();
+                    const stationCode = station.code || `Station ${index + 1}`;
+                    L.marker([offsetLat, offsetLng], { icon: stationIcon })
+                        .addTo(map)
+                        .bindPopup(`Station: ${stationCode}`);
+                });
+            }
+            
+            return marker;
+        }
+        
+        function createStationIcon() {
+            // Smaller gray circle for station markers
+            return L.divIcon({
+                className: 'station-icon',
+                html: `<div style="width: 10px; height: 10px; border-radius: 50%; background-color: #888; border: 1px solid white; opacity: 0.8;"></div>`,
+                iconSize: [10, 10],
+                iconAnchor: [5, 5]
+            });
+        }
+        
+        function initMap(trainInfos) {
+            map = L.map('map').setView([37.0902, -95.7129], 4);
+            
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+            }).addTo(map);
+            
+            allTrainInfos = trainInfos;
+            allMarkers = [];
+            
+            trainInfos.forEach(train => {
+                const marker = createMarker(train, map);
+                if (marker) {
+                    allMarkers.push(marker);
+                }
+            });
+        }
+        
+        function filterMapByRoute(routeName) {
+            filterByRouteAndDestination(routeName, "");
+        }
+        
+        function filterByRouteAndDestination(routeName, destination) {
+            if (!map || !allMarkers) return;
+            
+            const showAll = !routeName || routeName === '';
+            
+            allMarkers.forEach(marker => {
+                let shouldShow = false;
+                
+                if (showAll) {
+                    shouldShow = true;
+                } else if (!destination || destination === '') {
+                    // Only filter by route
+                    shouldShow = marker.options.routeName === routeName;
+                } else {
+                    // Filter by route AND destination
+                    shouldShow = marker.options.routeName === routeName && 
+                               marker.options.destination === destination;
+                }
+                
+                if (shouldShow) {
+                    if (!map.hasLayer(marker)) {
+                        map.addLayer(marker);
+                    }
+                } else {
+                    if (map.hasLayer(marker)) {
+                        map.removeLayer(marker);
+                    }
+                }
+            });
+            
+            // Adjust map view to show visible markers
+            if (!showAll) {
+                const visibleMarkers = allMarkers.filter(m => {
+                    if (!destination || destination === '') {
+                        return m.options.routeName === routeName && map.hasLayer(m);
+                    } else {
+                        return m.options.routeName === routeName && 
+                               m.options.destination === destination && 
+                               map.hasLayer(m);
+                    }
+                });
+                if (visibleMarkers.length > 0) {
+                    const group = new L.featureGroup(visibleMarkers);
+                    map.fitBounds(group.getBounds(), { padding: [50, 50] });
+                }
+            } else {
+                // Reset to default view
+                map.setView([37.0902, -95.7129], 4);
+            }
+        }
+    </script>
+
+</body>
+
+</html>
