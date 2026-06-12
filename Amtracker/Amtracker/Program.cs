@@ -1,5 +1,6 @@
 using Amtracker.Client.Pages;
 using Amtracker.Components;
+using Amtracker.Services;
 using MudBlazor.Services;
 
 namespace Amtracker
@@ -16,6 +17,11 @@ namespace Amtracker
                 .AddInteractiveWebAssemblyComponents();
 
             builder.Services.AddMudServices();
+            
+            // Register DatabaseService with the database path from configuration
+            var databasePath = builder.Configuration["DatabaseSettings:DatabasePath"] 
+                ?? "C:\\JP\\antraktest.db";
+            builder.Services.AddSingleton<DatabaseService>(new DatabaseService(databasePath));
 
             var app = builder.Build();
 
