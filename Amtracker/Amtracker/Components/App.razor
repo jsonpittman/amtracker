@@ -120,36 +120,10 @@
             marker.options.routeName = routeName;
             marker.options.destination = destination;
             
-            // Create additional markers for each station/location update
-            // This shows all the location updates for the train
-            if (train.positionHistory && train.positionHistory.length > 0) {
-                train.positionHistory.forEach((station, index) => {
-                    // Create a circular pattern around the train's position
-                    const angle = (index / train.positionHistory.length) * Math.PI * 2;
-                    const radius = 0.01; // about 1km at typical zoom levels
-                    const offsetLat = lat + (Math.cos(angle) * radius);
-                    const offsetLng = lng + (Math.sin(angle) * radius);
-                    const stationIcon = createStationIcon();
-                    const stationCode = station.code || `Station ${index + 1}`;
-                    L.marker([offsetLat, offsetLng], { icon: stationIcon })
-                        .addTo(map)
-                        .bindPopup(`Station: ${stationCode}`);
-                });
-            }
-            
             return marker;
         }
         
-        function createStationIcon() {
-            // Smaller gray circle for station markers
-            return L.divIcon({
-                className: 'station-icon',
-                html: `<div style="width: 10px; height: 10px; border-radius: 50%; background-color: #888; border: 1px solid white; opacity: 0.8;"></div>`,
-                iconSize: [10, 10],
-                iconAnchor: [5, 5]
-            });
-        }
-        
+
         function initMap(trainInfos) {
             map = L.map('map').setView([37.0902, -95.7129], 4);
             
